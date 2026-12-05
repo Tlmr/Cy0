@@ -1,0 +1,30 @@
+well,sample,type,concentration
+A1,Std 1e6,standard,1000000
+A2,Std 1e6,standard,1000000
+A3,Std 1e6,standard,1000000
+A4,Std 1e5,standard,100000
+A5,Std 1e5,standard,100000
+A6,Std 1e5,standard,100000
+A7,Std 1e4,standard,10000
+A8,Std 1e4,standard,10000
+A9,Std 1e4,standard,10000
+A10,Std 1e3,standard,1000
+A11,Std 1e3,standard,1000
+A12,Std 1e3,standard,1000
+B1,Std 1e2,standard,100
+B2,Std 1e2,standard,100
+B3,Std 1e2,standard,100
+B4,Std 1e1,standard,10
+B5,Std 1e1,standard,10
+B6,Std 1e1,standard,10
+C1,Sample 1,unknown,
+C2,Sample 1,unknown,
+C3,Sample 1,unknown,
+C4,Sample 2,unknown,
+C5,Sample 2,unknown,
+C6,Sample 2,unknown,
+C7,Sample 3,unknown,
+C8,Sample 3,unknown,
+C9,Sample 3,unknown,
+D1,NTC,ntc,
+D2,NTC,ntc,

@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cy0 – threshold-free qPCR</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface: #ffffff; --border: #dcdcd8;
+  --text: #191919; --text-2: #666666; --grid: #ebebe8;
+  --curve: #b9b9b4; --series-1: #257de0; --series-2: #f47230;
+  --warn: #8a5a00; --accent-text: #1757ac;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #121212; --surface: #191919; --border: #333333;
+    --text: #efefef; --text-2: #9c9c9c; --grid: #262626;
+    --curve: #555555; --series-1: #338ced; --series-2: #e76624;
+    --warn: #e0a83a; --accent-text: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 48px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h1 sub { font-size: 0.6em; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+p.lead { margin: 0 0 20px; color: var(--text-2); max-width: 70ch; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px; margin-bottom: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button, .filebtn, select { font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 7px; padding: 7px 12px; cursor: pointer; }
+button:hover, .filebtn:hover { border-color: var(--text-2); }
+button.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible, .filebtn:focus-within, select:focus-visible, textarea:focus-visible,
+tbody tr:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+label.opt { color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
+textarea { width: 100%; height: 150px; margin-top: 10px; padding: 10px; resize: vertical;
+  font: 12.5px/1.45 ui-monospace, Consolas, monospace; color: var(--text);
+  background: var(--page); border: 1px solid var(--border); border-radius: 7px; }
+.hint { color: var(--text-2); font-size: 13px; margin: 8px 0 0; }
+#msg { color: var(--warn); font-size: 13.5px; margin: 10px 0 0; min-height: 1em; }
+.chartwrap { position: relative; overflow-x: auto; }
+.chart { display: block; width: 100%; min-width: 600px; height: auto; font-size: 12px; }
+svg text { fill: var(--text-2); }
+.tip { position: absolute; pointer-events: none; display: none; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12.5px;
+  white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.tip b { font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--text-2); font-size: 13px; margin-top: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 26px; height: 10px; flex: none; }
+.inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 720px) { .inputs { grid-template-columns: 1fr; } }
+.between { justify-content: space-between; }
+.between h2 { margin: 0; }
+.optional { font-weight: 400; color: var(--text-2); font-size: 13px; margin-left: 4px; }
+.controls { margin-top: 14px; }
+input[type=number] { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 7px; padding: 6px 8px; width: 74px; }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; min-width: 120px; }
+.tile .k { color: var(--text-2); font-size: 12.5px; }
+.tile .v { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile.hero { border-color: var(--series-1); }
+.tile.hero .v { font-size: 26px; }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-2); font-weight: 500; font-size: 13px; }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--page); }
+tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--series-1); font-weight: 600; }
+td.flag { color: var(--warn); }
+footer { color: var(--text-2); font-size: 13px; margin-top: 20px; max-width: 80ch; }
+footer a { color: var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cy<sub>0</sub></h1>
+  <p class="lead">Threshold-free quantification of real-time PCR curves. Each curve is fitted with a
+  five-parameter Richards function; Cy<sub>0</sub> is where the tangent at the inflection point meets the
+  baseline. Add a sample sheet to collapse replicates, build a standard curve and find the latest
+  Cy<sub>0</sub> you can trust. Everything runs in your browser; no data leaves this page.</p>
+
+  <section class="card">
+    <div class="inputs">
+      <div>
+        <div class="row between"><h2>Fluorescence table</h2>
+          <label class="filebtn">Open CSV…<input type="file" id="file" accept=".csv,.tsv,.txt"></label></div>
+        <textarea id="input" spellcheck="false" aria-label="Fluorescence table"
+          placeholder="cycle,A1,A2,A3&#10;1,120.4,118.9,121.0&#10;2,119.8,121.3,120.2&#10;…"></textarea>
+        <p class="hint">First column: cycle. One column per well, with a header row.</p>
+      </div>
+      <div>
+        <div class="row between"><h2>Sample sheet <span class="optional">optional</span></h2>
+          <label class="filebtn">Open CSV…<input type="file" id="sheetfile" accept=".csv,.tsv,.txt"></label></div>
+        <textarea id="sheet" spellcheck="false" aria-label="Sample sheet"
+          placeholder="well,sample,type,concentration&#10;A1,Std 1e6,standard,1000000&#10;A2,Std 1e6,standard,1000000&#10;C1,Sample 1,unknown,&#10;D1,NTC,ntc,"></textarea>
+        <p class="hint">Wells with the same sample are replicates. Type: standard (with concentration), unknown or ntc.</p>
+      </div>
+    </div>
+    <div class="row controls">
+      <button id="example">Load example</button>
+      <button class="primary" id="run">Analyze</button>
+      <label class="opt">Tangent meets
+        <select id="baseline">
+          <option value="zero">F = 0 (original method)</option>
+          <option value="fb">fitted baseline</option>
+        </select>
+      </label>
+      <label class="opt">Replicate tolerance
+        <input type="number" id="tol" value="0.5" min="0.05" step="0.05"> cycles
+      </label>
+      <button id="download" disabled>Download wells</button>
+      <button id="downloadSamples" disabled>Download samples</button>
+    </div>
+    <p class="hint">Comma, semicolon or tab separated; decimal commas work with semicolons or tabs.</p>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section class="card" id="chartcard" hidden>
+    <h2 id="charttitle">Amplification curves</h2>
+    <div class="chartwrap"><svg id="chart" class="chart" viewBox="0 0 960 420" role="img" aria-labelledby="charttitle"></svg><div class="tip" id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card" id="stdcard" hidden>
+    <h2 id="stdtitle">Standard curve</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="chartwrap" id="stdwrap"><svg id="std" class="chart" viewBox="0 0 960 330" role="img" aria-labelledby="stdtitle"></svg><div class="tip" id="stdtip"></div></div>
+    <div class="legend" id="stdlegend"></div>
+    <p class="hint" id="stdnote"></p>
+  </section>
+
+  <section class="card" id="samplecard" hidden>
+    <h2>Samples</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Sample</th><th class="l">Type</th><th>Replicates used</th><th>Mean Cy0</th><th>SD</th>
+          <th>Quantity</th><th class="l">Flag</th></tr></thead>
+        <tbody id="samplerows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="tablecard" hidden>
+    <h2>Wells</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Well</th><th class="l sheetcol">Sample</th><th>Cy0</th><th class="l sheetcol">Used</th><th class="l">Status</th><th>R²</th>
+          <th>Plateau (Fmax)</th><th>Inflection cycle</th><th>Slope at inflection</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="hint">Select a row or a curve to see its fit and tangent.</p>
+  </section>
+
+  <footer>Method: Guescini M, Sisti D, Rocchi MBL, Stocchi L, Stocchi V. A new real-time PCR method to overcome
+  significant quantitative inaccuracy due to slight amplification inhibition. <i>BMC Bioinformatics</i> 2008, 9:326.
+  The bundled example is simulated data, not an instrument run.</footer>
+</main>
+
+<script>
+/* CY0-CORE-START (also run under Node by tests/check_ui_fit.mjs) */
+const MIN_R2 = 0.99, MIN_SNR = 10;
+
+function richards(x, fb, fmax, b, c, d) {
+  const z = Math.max(-500, Math.min(500, -(x - c) / b));
+  return fb + fmax * Math.exp(-d * Math.log1p(Math.exp(z)));
+}
+
+function cy0FromParams(fb, fmax, b, c, d, baseline) {
+  const xi = c + b * Math.log(d), ratio = d / (d + 1);
+  const yi = fb + fmax * Math.pow(ratio, d);
+  const slope = (fmax / b) * Math.pow(ratio, d + 1);
+  const target = baseline === "fb" ? fb : 0;
+  return { cy0: xi - (yi - target) / slope, xi, yi, slope };
+}
+
+function solve(A, g) {              // Gaussian elimination with partial pivoting
+  const n = g.length, M = A.map((r, i) => r.concat(g[i]));
+  for (let k = 0; k < n; k++) {
+    let p = k;
+    for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i;
+    if (Math.abs(M[p][k]) < 1e-300) return null;
+    [M[k], M[p]] = [M[p], M[k]];
+    for (let i = k + 1; i < n; i++) {
+      const f = M[i][k] / M[k][k];
+      for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j];
+    }
+  }
+  const out = new Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = M[i][n];
+    for (let j = i + 1; j < n; j++) s -= M[i][j] * out[j];
+    out[i] = s / M[i][i];
+  }
+  return out;
+}
+
+/* Levenberg-Marquardt on q = [fb, ln fmax, ln b, c, ln d], y scaled to plateau = 1 */
+function levenbergMarquardt(x, y, q0, lo, hi) {
+  const n = x.length, m = 5;
+  const resid = q => x.map((xv, i) => richards(xv, q[0], Math.exp(q[1]), Math.exp(q[2]), q[3], Math.exp(q[4])) - y[i]);
+  const cost = r => r.reduce((s, v) => s + v * v, 0);
+  const clamp = q => q.map((v, i) => Math.max(lo[i], Math.min(hi[i], v)));
+  let q = clamp(q0), r = resid(q), c = cost(r), lambda = 1e-3;
+  for (let iter = 0; iter < 300; iter++) {
+    const J = [];
+    for (let j = 0; j < m; j++) {
+      const h = 1e-6 * (Math.abs(q[j]) + 1), qp = q.slice(), qm = q.slice();
+      qp[j] += h; qm[j] -= h;
+      const rp = resid(qp), rm = resid(qm);
+      J.push(rp.map((v, i) => (v - rm[i]) / (2 * h)));
+    }
+    const A = [], g = [];
+    for (let a = 0; a < m; a++) {
+      A.push([]);
+      for (let b2 = 0; b2 < m; b2++) { let s = 0; for (let i = 0; i < n; i++) s += J[a][i] * J[b2][i]; A[a].push(s); }
+      let s = 0; for (let i = 0; i < n; i++) s += J[a][i] * r[i]; g.push(-s);
+    }
+    let improved = false;
+    for (let tries = 0; tries < 30; tries++) {
+      const Ad = A.map((row, i) => row.map((v, j) => i === j ? v * (1 + lambda) + 1e-12 : v));
+      const step = solve(Ad, g);
+      if (step && step.every(Number.isFinite)) {
+        const qn = clamp(q.map((v, i) => v + step[i])), rn = resid(qn), cn = cost(rn);
+        if (Number.isFinite(cn) && cn < c) {
+          const rel = (c - cn) / (c + 1e-300);
+          q = qn; r = rn; c = cn; lambda = Math.max(lambda / 3, 1e-12); improved = true;
+          if (rel < 1e-13) return { q, cost: c };
+          break;
+        }
+      }
+      lambda *= 4;
+    }
+    if (!improved) break;
+  }
+  return { q, cost: c };
+}
+
+function fitCurve(cycles, values, baseline) {
+  const x = [], y = [];
+  cycles.forEach((cv, i) => { if (Number.isFinite(cv) && Number.isFinite(values[i])) { x.push(cv); y.push(values[i]); } });
+  if (x.length < 8) return { status: "too few points", cy0: NaN, r2: NaN };
+  const n = y.length, k = Math.max(3, Math.floor(n / 10));
+  const sorted = y.slice().sort((a, b) => a - b), mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const fb0 = mean(sorted.slice(0, k));
+  const scale = Math.max(mean(sorted.slice(-k)) - fb0, 1e-9);
+  const xmin = Math.min(...x), xmax = Math.max(...x), span = xmax - xmin;
+  let c0 = x[Math.floor(n / 2)];
+  for (let i = 0; i < n; i++) if (y[i] >= fb0 + 0.5 * scale) { c0 = x[i]; break; }
+  const ys = y.map(v => v / scale), b0 = 1.5;
+  const lo = [-Infinity, Math.log(1e-6), Math.log(0.05), xmin - span, Math.log(0.01)];
+  const hi = [Infinity, Infinity, Math.log(span), xmax + span, Math.log(100)];
+  let best = null;
+  for (const d0 of [1, 0.3, 3]) {
+    const cStart = c0 + b0 * Math.log(Math.pow(2, 1 / d0) - 1);
+    const sol = levenbergMarquardt(x, ys, [fb0 / scale, 0, Math.log(b0), cStart, Math.log(d0)], lo, hi);
+    if (!best || sol.cost < best.cost) best = sol;
+  }
+  const fb = best.q[0] * scale, fmax = Math.exp(best.q[1]) * scale, b = Math.exp(best.q[2]), c = best.q[3], d = Math.exp(best.q[4]);
+  const ybar = mean(y);
+  let ssRes = 0, ssTot = 0;
+  y.forEach((v, i) => { const e = v - richards(x[i], fb, fmax, b, c, d); ssRes += e * e; ssTot += (v - ybar) * (v - ybar); });
+  const r2 = ssTot > 0 ? 1 - ssRes / ssTot : NaN, noise = Math.sqrt(ssRes / n);
+  const t = cy0FromParams(fb, fmax, b, c, d, baseline);
+  let status = "ok";
+  const rise = richards(xmax, fb, fmax, b, c, d) - richards(xmin, fb, fmax, b, c, d);   // within the measured cycles
+  if (!Number.isFinite(r2) || (noise > 0 && rise / noise < MIN_SNR)) status = "no amplification";
+  else if (t.xi < xmin || t.xi > xmax) status = "inflection out of range";
+  else if (r2 < MIN_R2) status = "poor fit";
+  return { cy0: status === "no amplification" ? NaN : t.cy0, fb, fmax, b, c, d, xi: t.xi, yi: t.yi, slope: t.slope, r2, status };
+}
+
+function parseTable(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) throw new Error("The table needs a header row and data rows.");
+  const count = ch => lines[0].split(ch).length - 1;
+  const delim = ["\t", ";", ","].reduce((a, b) => count(b) > count(a) ? b : a);
+  const header = lines[0].split(delim).map(s => s.trim().replace(/^"|"$/g, ""));
+  if (header.length < 2) throw new Error("The table needs a cycle column and at least one well column.");
+  const num = s => { s = (s || "").trim().replace(/^"|"$/g, ""); if (delim !== ",") s = s.replace(",", "."); return s === "" ? NaN : Number(s); };
+  const rows = lines.slice(1).map(l => l.split(delim).map(num));
+  return { cycles: rows.map(r => r[0]), wells: header.slice(1).map((name, j) => ({ name: name || "well " + (j + 1), values: rows.map(r => r[j + 1]) })) };
+}
+
+/* ---- replicates, standard curve, trusted limit (mirrors src/cy0/quant.py) ---- */
+const DEFAULTS = { replicateTol: 0.5, linearityTol: 0.5, ntcMargin: 3.0 };
+
+function parseSheet(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) throw new Error("The sample sheet needs a header row and data rows.");
+  const count = ch => lines[0].split(ch).length - 1;
+  const delim = ["\t", ";", ","].reduce((a, b) => count(b) > count(a) ? b : a);
+  const clean = s => (s || "").trim().replace(/^"|"$/g, "");
+  const names = lines[0].split(delim).map(s => clean(s).toLowerCase());
+  const col = (...opts) => { for (const o of opts) { const i = names.indexOf(o); if (i >= 0) return i; } return -1; };
+  const iWell = col("well"), iSample = col("sample", "name"), iType = col("type", "role"),
+    iConc = col("concentration", "conc", "quantity", "copies");
+  if (iWell < 0) throw new Error("The sample sheet needs a 'well' column.");
+  const sheet = new Map();
+  for (const line of lines.slice(1)) {
+    const row = line.split(delim).map(clean), well = row[iWell];
+    if (!well) continue;
+    let sample = iSample >= 0 ? row[iSample] || "" : "";
+    const concText = iConc >= 0 ? row[iConc] || "" : "";
+    const conc = concText === "" ? NaN : Number(delim !== "," ? concText.replace(",", ".") : concText);
+    let kind = iType >= 0 ? (row[iType] || "").toLowerCase() : "";
+    if (kind.startsWith("st")) kind = "standard";
+    else if (["ntc", "nc", "blank", "negative"].includes(kind)) kind = "ntc";
+    else if (kind) kind = "unknown";
+    else if (conc > 0) kind = "standard";
+    else if (["ntc", "nc", "blank"].includes(sample.toLowerCase())) kind = "ntc";
+    else kind = "unknown";
+    if (kind === "standard" && !(conc > 0)) throw new Error("Standard well " + well + " needs a positive concentration.");
+    if (!sample) sample = kind === "standard" ? "Standard " + concText : kind === "ntc" ? "NTC" : well;
+    sheet.set(well, { sample, type: kind, concentration: kind === "standard" ? conc : NaN });
+  }
+  return sheet;
+}
+
+const rangeOf = v => v.length ? Math.max(...v) - Math.min(...v) : 0;
+function medianOf(values) {
+  const v = values.slice().sort((a, b) => a - b), mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid] : 0.5 * (v[mid - 1] + v[mid]);
+}
+
+/* reps: [{well, cy0, ok}]. Drops the value farthest from the median while a majority stays
+   and only if the rest then agree within tol; otherwise drops nothing. */
+function collapse(reps, tol) {
+  const valid = reps.filter(r => r.ok && Number.isFinite(r.cy0));
+  let used = valid.slice(), dropped = [];
+  if (valid.length >= 3 && rangeOf(valid.map(r => r.cy0)) > tol) {
+    const trial = valid.slice(), out = [];
+    for (let k = 0; k < Math.floor((valid.length - 1) / 2); k++) {
+      const med = medianOf(trial.map(r => r.cy0));
+      let worst = 0;
+      trial.forEach((r, i) => { if (Math.abs(r.cy0 - med) > Math.abs(trial[worst].cy0 - med)) worst = i; });
+      out.push(trial.splice(worst, 1)[0].well);
+      if (rangeOf(trial.map(r => r.cy0)) <= tol) { used = trial; dropped = out; break; }
+    }
+  }
+  const values = used.map(r => r.cy0), n = values.length;
+  const mean = n ? values.reduce((s, v) => s + v, 0) / n : NaN;
+  const sd = n > 1 ? Math.sqrt(values.reduce((s, v) => s + (v - mean) * (v - mean), 0) / (n - 1)) : NaN;
+  return { used, dropped, nTotal: reps.length, nAmplified: valid.length, mean, sd, values, concordant: rangeOf(values) <= tol };
+}
+
+function lineFit(points) {
+  const n = points.length, mx = points.reduce((s, p) => s + p[0], 0) / n, my = points.reduce((s, p) => s + p[1], 0) / n;
+  const sxx = points.reduce((s, p) => s + (p[0] - mx) * (p[0] - mx), 0);
+  if (sxx === 0) return { slope: NaN, intercept: NaN, r2: NaN };
+  const slope = points.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / sxx, intercept = my - slope * mx;
+  const ssTot = points.reduce((s, p) => s + (p[1] - my) * (p[1] - my), 0);
+  const ssRes = points.reduce((s, p) => s + Math.pow(p[1] - intercept - slope * p[0], 2), 0);
+  return { slope, intercept, r2: ssTot > 0 ? 1 - ssRes / ssTot : NaN };
+}
+
+/* wellRows: [{well, cy0, status}]; sheet: Map from parseSheet (or null) */
+function summarize(wellRows, sheet, options) {
+  const opts = Object.assign({}, DEFAULTS, options || {});
+  const wells = [], groups = new Map();
+  for (const row of wellRows) {
+    const info = (sheet && sheet.get(row.well)) || { sample: row.well, type: "unknown", concentration: NaN };
+    const well = Object.assign({}, row, info, { used: "failed" });
+    wells.push(well);
+    const key = well.type === "standard" ? "standard|" + well.concentration : well.type + "|" + well.sample;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(well);
+  }
+  const samples = [];
+  for (const members of groups.values()) {
+    const c = collapse(members.map(w => ({ well: w.well, cy0: w.cy0, ok: w.status === "ok" })), opts.replicateTol);
+    const usedNames = new Set(c.used.map(r => r.well));
+    members.forEach(w => { if (usedNames.has(w.well)) w.used = "yes"; else if (c.dropped.includes(w.well)) w.used = "outlier"; });
+    const flags = [];
+    if (c.nAmplified === 0) flags.push("no amplification");
+    else {
+      if (c.nAmplified < c.nTotal) flags.push(c.nAmplified + " of " + c.nTotal + " amplified");
+      if (c.dropped.length) flags.push("outlier removed");
+      if (!c.concordant) flags.push("replicates disagree");
+    }
+    samples.push({ sample: members[0].sample, type: members[0].type, concentration: members[0].concentration,
+      nTotal: c.nTotal, nAmplified: c.nAmplified, nUsed: c.used.length, dropped: c.dropped.join(";"),
+      meanCy0: c.mean, sdCy0: c.sd, quantity: NaN, flags, inCurve: false, values: c.values, concordant: c.concordant,
+      wells: members.map(w => w.well) });
+  }
+  const standards = samples.filter(s => s.type === "standard").sort((a, b) => b.concentration - a.concentration);
+  const trusted = [];
+  for (const s of standards) {
+    if (!(s.nAmplified === s.nTotal && s.concordant && s.nUsed >= Math.min(2, s.nTotal))) break;
+    trusted.push(s);
+  }
+  while (trusted.length > 3) {
+    const f = lineFit(trusted.slice(0, -1).map(s => [Math.log10(s.concentration), s.meanCy0]));
+    const last = trusted[trusted.length - 1];
+    if (Math.abs(last.meanCy0 - (f.intercept + f.slope * Math.log10(last.concentration))) <= opts.linearityTol) break;
+    trusted.pop();
+  }
+  let curve = null;
+  if (trusted.length >= 2) {
+    const points = trusted.flatMap(s => s.values.map(v => [Math.log10(s.concentration), v]));
+    const f = lineFit(points);
+    if (f.slope < 0) {
+      const last = trusted[trusted.length - 1];
+      curve = { slope: f.slope, intercept: f.intercept, r2: f.r2, efficiency: Math.pow(10, -1 / f.slope) - 1,
+        nLevels: trusted.length, nPoints: points.length, highestConcentration: trusted[0].concentration,
+        lowestConcentration: last.concentration, cy0Earliest: Math.min(...trusted[0].values), cy0Limit: Math.max(...last.values) };
+      trusted.forEach(s => { s.inCurve = true; });
+    }
+  }
+  standards.forEach(s => { if (!s.inCurve) s.flags.push("outside trusted range"); });
+
+  let limit = NaN, reason = "";
+  if (curve) { limit = curve.cy0Limit; reason = "latest replicate of the lowest trusted standard (" + curve.lowestConcentration.toLocaleString("en-US") + ")"; }
+  const ntcHits = wells.filter(w => w.type === "ntc" && w.status === "ok" && Number.isFinite(w.cy0)).map(w => w.cy0);
+  if (ntcHits.length && !(Math.min(...ntcHits) - opts.ntcMargin >= limit)) {
+    limit = Math.min(...ntcHits) - opts.ntcMargin;
+    reason = "NTC amplified at Cy0 " + Math.min(...ntcHits).toFixed(2) + ", minus " + opts.ntcMargin + " cycles";
+  }
+  for (const s of samples) {
+    if (s.type === "ntc") s.flags = s.nAmplified ? ["NTC amplified"] : [];
+    else if (s.type === "unknown" && Number.isFinite(s.meanCy0)) {
+      if (curve) {
+        s.quantity = Math.pow(10, (s.meanCy0 - curve.intercept) / curve.slope);
+        if (s.meanCy0 < curve.cy0Earliest) s.flags.push("earlier than highest standard");
+      }
+      if (s.meanCy0 > limit) s.flags.push("later than trusted limit");
+    }
+    s.flag = s.flags.join("; ") || "ok";
+  }
+  const order = { standard: 0, unknown: 1, ntc: 2 };
+  const indexed = samples.map((s, i) => [s, i]);
+  indexed.sort((a, b) => order[a[0].type] - order[b[0].type] ||
+    (a[0].type === "standard" ? b[0].concentration - a[0].concentration : 0) || a[1] - b[1]);
+  return { wells, samples: indexed.map(p => p[0]), curve, cy0Limit: limit, limitReason: reason };
+}
+/* CY0-CORE-END */
+
+const EXAMPLE_RUN = `cycle,A1,A2,A3,A4,A5,A6,A7,A8,A9,A10,A11,A12,B1,B2,B3,B4,B5,B6,C1,C2,C3,C4,C5,C6,C7,C8,C9,D1,D2
+1,123.6,105.3,118.6,106.4,112.4,106.3,93.6,113.3,144.2,118.2,127.2,119.4,115.7,103.7,102.1,118.5,108.9,119.1,116.2,101.1,118.9,149.8,144.3,124.3,132.3,108.4,129.0,117.8,136.0
+2,116.7,120.9,117.6,124.4,98.9,99.7,111.7,115.3,116.9,99.5,136.1,107.0,136.7,120.8,104.4,126.5,120.9,129.3,119.1,129.0,111.4,129.2,117.4,119.6,118.3,139.1,112.4,114.2,122.5
+3,109.4,136.4,106.7,94.5,128.8,129.8,96.4,98.2,117.6,115.5,115.4,118.8,86.2,103.9,112.4,128.2,115.8,145.9,113.5,116.5,121.1,114.0,128.9,113.6,132.6,107.3,125.8,130.1,125.5
+4,114.7,101.6,120.0,130.2,119.7,107.8,81.0,138.8,107.5,111.9,116.5,120.6,126.3,112.6,135.3,140.4,131.0,118.8,112.7,112.0,112.3,119.0,121.5,114.1,120.2,127.8,142.4,116.8,129.0
+5,108.5,130.7,115.1,99.1,120.9,119.9,113.6,131.6,123.8,127.6,106.5,131.5,107.1,116.5,115.5,133.6,112.4,117.6,99.8,126.5,126.6,123.9,121.2,120.8,118.9,103.5,134.1,116.7,114.6
+6,121.8,122.5,135.1,129.1,111.0,130.1,136.0,131.0,105.0,147.1,150.4,109.1,132.5,95.1,123.3,123.8,114.7,136.9,119.7,109.0,111.3,134.5,138.6,120.4,126.9,123.6,106.2,108.0,109.7
+7,139.1,115.3,130.8,110.0,125.6,100.4,120.6,128.0,106.7,122.6,117.9,119.5,107.1,121.1,141.0,123.6,134.5,128.7,142.2,95.1,119.6,114.1,104.2,113.2,132.7,116.2,130.4,122.2,123.4
+8,122.4,152.3,127.9,129.6,113.8,94.9,105.9,121.3,135.4,110.6,139.1,99.3,116.6,121.8,139.1,129.4,146.9,131.3,143.8,115.6,131.8,99.1,132.7,114.9,115.9,119.3,133.9,112.5,111.8
+9,135.2,151.7,150.3,122.4,119.1,123.8,108.7,122.6,109.1,106.0,112.2,127.8,101.9,118.1,118.8,113.5,144.0,117.5,136.0,102.2,151.0,116.6,119.4,133.4,117.1,126.8,111.0,121.4,122.9
+10,186.0,165.6,175.3,103.9,108.9,122.6,133.6,117.0,133.0,119.3,122.0,107.0,108.3,114.9,117.1,119.5,120.8,147.1,128.8,112.6,108.3,120.2,136.9,122.6,118.1,141.1,108.6,136.5,125.2
+11,277.3,273.5,283.7,141.5,111.4,122.7,122.1,117.7,138.3,117.9,99.9,98.3,136.6,115.5,104.9,130.9,122.6,144.9,112.9,125.4,115.5,121.3,122.2,130.6,121.0,122.3,118.7,128.8,152.5
+12,482.4,487.4,477.0,155.1,152.6,135.9,121.1,121.2,123.3,106.2,115.4,119.3,129.8,108.3,111.7,143.5,138.4,131.6,140.2,126.4,112.8,135.8,111.9,134.4,109.2,121.5,100.8,130.9,114.6
+13,870.7,878.3,881.7,166.8,158.4,151.3,120.9,139.6,127.0,121.4,131.9,133.3,115.2,116.8,125.1,118.1,118.5,133.4,127.3,146.5,137.4,123.8,123.3,127.1,132.3,108.3,137.6,129.5,123.7
+14,1505.1,1511.9,1479.9,239.4,238.4,209.8,124.8,130.7,144.5,106.3,105.1,101.8,109.6,113.4,124.8,119.4,108.3,101.3,140.8,138.0,128.0,129.8,128.9,147.3,115.2,127.0,91.1,126.3,123.6
+15,2267.3,2256.3,2252.4,414.1,398.3,381.2,141.6,130.5,120.8,133.7,133.2,107.3,97.3,121.1,121.3,122.4,121.4,133.7,174.1,156.0,172.2,106.9,120.5,110.2,125.6,117.0,106.7,124.5,131.2
+16,2950.5,2973.0,2937.4,752.3,726.4,690.7,158.8,143.3,121.5,133.8,125.1,112.2,115.3,105.6,132.0,136.1,125.4,124.1,268.0,250.0,267.5,130.7,126.1,130.0,110.1,130.0,116.8,122.7,139.0
+17,3499.4,3521.1,3474.3,1350.0,1282.8,1224.6,207.1,192.1,127.3,136.0,110.4,109.5,119.7,122.9,110.8,119.6,110.1,132.0,463.0,440.5,458.4,146.0,114.5,117.0,124.3,119.5,117.3,135.9,120.9
+18,3834.2,3848.2,3849.5,2067.5,2026.7,1973.4,317.5,338.2,182.9,122.7,122.1,132.9,119.3,122.0,119.6,137.6,100.2,135.4,858.0,814.4,851.0,131.5,96.4,144.6,124.7,140.9,122.0,114.2,117.3
+19,4050.7,4068.3,4053.2,2807.5,2755.7,2711.8,604.7,582.4,296.0,148.9,136.7,133.2,119.7,119.1,129.6,108.4,102.8,123.5,1460.5,1436.3,1472.6,129.2,136.4,146.7,115.0,96.3,123.3,143.7,107.9
+20,4161.6,4177.9,4184.4,3383.1,3355.4,3327.6,1072.6,1045.0,503.9,178.9,178.4,172.1,108.9,117.0,129.2,117.8,128.0,107.7,2220.3,2171.1,2204.8,138.8,143.8,113.9,144.5,116.7,117.7,128.4,116.9
+21,4244.7,4249.0,4273.9,3779.5,3764.8,3730.7,1781.4,1717.5,890.2,269.1,263.9,281.4,125.8,132.8,139.0,117.9,110.9,132.8,2965.3,2875.3,2925.0,187.0,163.1,154.8,125.0,131.2,134.3,119.4,134.8
+22,4266.5,4267.4,4271.4,4010.5,4026.8,3992.0,2510.4,2466.8,1522.3,478.9,465.5,475.1,137.5,117.0,141.5,130.1,118.4,119.9,3484.1,3465.9,3483.1,226.5,228.2,247.7,142.9,117.5,96.1,122.9,129.3
+23,4303.1,4292.9,4292.2,4176.4,4162.2,4134.9,3179.5,3144.8,2281.6,869.4,868.1,892.3,183.6,171.1,161.2,134.3,122.9,125.2,3841.8,3826.3,3848.4,403.4,394.3,418.9,135.9,115.3,124.9,121.1,117.0
+24,4311.3,4307.0,4311.8,4233.7,4236.2,4217.1,3650.3,3637.3,2993.9,1492.4,1479.1,1501.0,266.2,240.6,240.4,106.9,128.5,122.3,4065.5,4053.6,4058.0,748.5,694.4,760.6,124.1,130.1,124.8,131.5,125.1
+25,4312.2,4325.2,4320.3,4286.9,4266.5,4273.5,3929.4,3926.4,3519.0,2273.1,2228.6,2252.1,416.8,408.3,389.2,122.8,118.9,125.9,4188.3,4175.6,4159.1,1314.7,1232.1,1318.0,147.9,139.4,157.8,121.4,130.4
+26,4286.9,4330.8,4314.9,4296.6,4278.8,4284.9,4137.0,4105.7,3869.7,2968.1,2953.5,2951.0,759.3,747.9,716.8,161.1,134.1,102.7,4232.1,4250.1,4240.2,2033.3,1960.6,2059.0,210.5,215.3,217.1,144.1,136.4
+27,4312.0,4302.6,4316.0,4299.3,4318.4,4310.7,4228.6,4204.1,4075.6,3510.2,3506.8,3531.7,1342.8,1298.4,1303.0,208.8,131.5,145.4,4278.1,4279.5,4290.4,2780.4,2722.8,2797.8,332.6,380.7,342.0,121.4,123.7
+28,4318.6,4309.7,4327.6,4309.6,4324.8,4317.0,4256.7,4261.3,4183.3,3870.7,3833.3,3855.9,2074.4,2036.0,2026.8,339.7,174.7,134.2,4310.3,4313.3,4306.0,3366.5,3303.2,3378.6,602.9,654.7,636.2,103.9,128.2
+29,4320.9,4327.3,4325.8,4309.9,4314.7,4340.6,4298.8,4269.2,4248.8,4046.3,4063.2,4070.7,2805.9,2784.8,2770.5,666.1,257.9,144.9,4312.3,4313.8,4308.2,3774.0,3755.0,3791.0,1083.4,1135.5,1163.0,122.8,109.8
+30,4301.4,4295.9,4307.4,4318.3,4324.6,4301.3,4308.5,4300.5,4285.1,4174.8,4174.2,4184.2,3396.7,3375.4,3342.2,1174.8,488.9,155.8,4315.7,4318.8,4303.7,4015.8,3991.1,3993.9,1754.1,1842.3,1862.7,107.9,118.2
+31,4314.2,4314.3,4318.9,4314.6,4328.4,4329.6,4280.2,4301.0,4299.3,4250.0,4234.9,4250.0,3777.5,3775.3,3763.6,1883.1,871.3,132.7,4335.6,4321.8,4324.6,4143.0,4133.1,4166.3,2530.2,2601.5,2603.6,131.9,151.8
+32,4308.2,4318.8,4320.4,4315.9,4329.5,4318.4,4318.6,4326.0,4315.7,4286.6,4291.5,4282.6,4034.8,3999.4,4007.5,2623.7,1482.3,111.2,4310.3,4300.9,4311.5,4232.8,4242.5,4221.7,3160.3,3255.3,3271.8,145.5,106.5
+33,4310.3,4335.1,4307.3,4303.2,4330.8,4319.5,4316.9,4308.3,4337.0,4295.4,4293.4,4322.9,4161.1,4163.2,4144.8,3273.0,2239.5,122.5,4320.2,4317.2,4305.1,4284.5,4269.8,4286.1,3658.6,3681.3,3721.5,141.0,129.1
+34,4332.7,4328.3,4323.1,4310.2,4314.4,4302.5,4319.8,4325.7,4324.3,4321.8,4327.3,4297.0,4239.1,4247.1,4205.2,3699.6,2951.2,119.1,4313.3,4316.4,4309.9,4284.2,4278.6,4293.3,3938.8,3961.2,3953.6,117.5,136.2
+35,4310.3,4316.1,4309.7,4339.8,4338.1,4314.4,4306.4,4337.6,4319.2,4317.0,4305.0,4295.8,4273.4,4286.1,4269.6,3989.4,3504.5,128.0,4337.7,4322.3,4337.2,4304.4,4302.1,4296.8,4109.0,4140.6,4134.5,124.9,129.5
+36,4319.6,4315.6,4331.7,4311.9,4305.0,4328.9,4316.4,4315.9,4299.0,4302.5,4321.7,4305.0,4287.9,4298.6,4306.3,4122.8,3832.4,135.4,4296.5,4303.6,4322.5,4321.3,4324.0,4317.9,4209.2,4228.9,4249.1,155.7,124.7
+37,4330.6,4317.0,4322.3,4307.3,4330.3,4319.0,4317.7,4312.6,4324.2,4307.3,4315.7,4302.5,4296.3,4288.6,4311.7,4210.3,4050.6,110.8,4311.9,4339.5,4333.8,4303.6,4330.6,4305.6,4265.9,4261.8,4275.9,138.6,134.1
+38,4313.0,4338.3,4321.1,4324.0,4325.9,4321.0,4334.2,4322.2,4296.4,4328.9,4310.1,4328.2,4310.7,4324.6,4306.0,4269.8,4177.4,139.3,4313.6,4321.2,4314.2,4320.3,4312.9,4307.2,4272.6,4278.3,4294.5,135.2,135.1
+39,4318.7,4314.9,4312.9,4336.9,4330.5,4316.5,4324.0,4319.9,4303.0,4325.1,4326.6,4329.4,4310.0,4314.7,4316.3,4283.8,4277.0,117.5,4327.9,4305.4,4331.2,4306.3,4323.8,4300.2,4283.1,4286.5,4302.7,148.3,134.6
+40,4321.3,4316.4,4318.6,4302.5,4342.5,4333.9,4319.9,4308.1,4330.2,4297.0,4317.9,4308.2,4321.0,4287.8,4327.2,4313.5,4292.7,139.6,4327.3,4299.5,4312.8,4333.1,4328.0,4319.2,4298.9,4303.8,4305.7,165.4,113.5`;
+const EXAMPLE_SHEET = `well,sample,type,concentration
+A1,Std 1e6,standard,1000000
+A2,Std 1e6,standard,1000000
+A3,Std 1e6,standard,1000000
+A4,Std 1e5,standard,100000
+A5,Std 1e5,standard,100000
+A6,Std 1e5,standard,100000
+A7,Std 1e4,standard,10000
+A8,Std 1e4,standard,10000
+A9,Std 1e4,standard,10000
+A10,Std 1e3,standard,1000
+A11,Std 1e3,standard,1000
+A12,Std 1e3,standard,1000
+B1,Std 1e2,standard,100
+B2,Std 1e2,standard,100
+B3,Std 1e2,standard,100
+B4,Std 1e1,standard,10
+B5,Std 1e1,standard,10
+B6,Std 1e1,standard,10
+C1,Sample 1,unknown,
+C2,Sample 1,unknown,
+C3,Sample 1,unknown,
+C4,Sample 2,unknown,
+C5,Sample 2,unknown,
+C6,Sample 2,unknown,
+C7,Sample 3,unknown,
+C8,Sample 3,unknown,
+C9,Sample 3,unknown,
+D1,NTC,ntc,
+D2,NTC,ntc,`;
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+let state = { cycles: [], wells: [], summary: null, hasSheet: false, selected: -1, baseline: "zero" };
+const scales = {};
+
+const fmt = (v, digits) => Number.isFinite(v) ? v.toFixed(digits) : "–";
+const fmtBig = v => Number.isFinite(v) ? (Math.abs(v) >= 100 ? v.toFixed(0) : v.toPrecision(3)) : "–";
+const fmtQty = v => Number.isFinite(v) ? Number(v.toPrecision(3)).toLocaleString("en-US", { maximumSignificantDigits: 3 }) : "–";
+function escapeHtml(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+
+function analyze() {
+  $("msg").textContent = "";
+  let parsed, sheet = null;
+  try {
+    parsed = parseTable($("input").value);
+    if ($("sheet").value.trim()) sheet = parseSheet($("sheet").value);
+  } catch (e) { $("msg").textContent = e.message; return; }
+  state.baseline = $("baseline").value;
+  state.cycles = parsed.cycles;
+  state.hasSheet = !!sheet;
+  const fits = parsed.wells.map(w => fitCurve(parsed.cycles, w.values, state.baseline));
+  const tol = Number($("tol").value) > 0 ? Number($("tol").value) : DEFAULTS.replicateTol;
+  state.summary = summarize(parsed.wells.map((w, i) => ({ well: w.name, cy0: fits[i].cy0, status: fits[i].status })), sheet, { replicateTol: tol });
+  state.wells = parsed.wells.map((w, i) => Object.assign(w, { fit: fits[i] }, state.summary.wells[i]));
+  state.selected = Math.max(0, state.wells.findIndex(w => w.fit.status === "ok"));
+  const notes = [];
+  if (sheet) {
+    const known = new Set(parsed.wells.map(w => w.name));
+    const missing = [...sheet.keys()].filter(k => !known.has(k));
+    if (missing.length) notes.push("Sample sheet wells not found in the table: " + missing.join(", ") + ".");
+    const unlisted = parsed.wells.filter(w => !sheet.has(w.name)).length;
+    if (unlisted) notes.push(unlisted + " wells are not in the sample sheet and are treated as single unknowns.");
+  } else {
+    const flagged = state.wells.filter(w => w.fit.status !== "ok").length;
+    if (flagged) notes.push(flagged + " of " + state.wells.length + " wells flagged; see the Status column.");
+  }
+  $("msg").textContent = notes.join(" ");
+  $("chartcard").hidden = $("tablecard").hidden = false;
+  $("stdcard").hidden = $("samplecard").hidden = !sheet;
+  $("download").disabled = false; $("downloadSamples").disabled = !sheet;
+  render();
+}
+
+function el(name, attrs, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const k in attrs) node.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(node);
+  return node;
+}
+function niceTicks(lo, hi, target) {
+  const raw = (hi - lo) / target, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return out;
+}
+const swatch = (stroke, dash) => `<svg viewBox="0 0 26 10"><line x1="1" x2="25" y1="5" y2="5" stroke="${stroke}" stroke-width="2" ${dash ? `stroke-dasharray="${dash}"` : ""}/></svg>`;
+const HALO = "paint-order:stroke;stroke:var(--surface);stroke-width:5px;stroke-linejoin:round";
+
+function render() { renderCurves(); renderStandard(); renderTables(); }
+
+function renderCurves() {
+  const svg = $("chart"); svg.textContent = "";
+  const W = 960, H = 420, m = { l: 62, r: 18, t: 22, b: 44 };
+  const xs = state.cycles.filter(Number.isFinite);
+  const all = state.wells.flatMap(w => w.values.filter(Number.isFinite));
+  const xmin = Math.min(...xs), xmax = Math.max(...xs);
+  let ymax = Math.max(...all), ymin = Math.min(...all);
+  if (state.baseline === "zero") ymin = Math.min(ymin, 0);
+  const pad = (ymax - ymin) * 0.05 || 1; ymax += pad; if (ymin !== 0) ymin -= pad;
+  const X = v => m.l + (v - xmin) / (xmax - xmin) * (W - m.l - m.r);
+  const Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  const points = [];
+  state.wells.forEach((w, wi) => w.values.forEach((v, i) => {
+    const c = state.cycles[i];
+    if (Number.isFinite(v) && Number.isFinite(c)) points.push({ sx: X(c), sy: Y(v), wi, html: `<b>${escapeHtml(w.name)}</b>${state.hasSheet ? " · " + escapeHtml(w.sample) : ""} · cycle ${c} · ${fmtBig(v)}` });
+  }));
+  scales.chart = { W, H, points };
+
+  niceTicks(ymin, ymax, 5).forEach(v => {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "var(--grid)" }, svg);
+    el("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = v.toLocaleString("en-US");
+  });
+  niceTicks(xmin, xmax, 8).forEach(v => {
+    el("line", { x1: X(v), x2: X(v), y1: H - m.b, y2: H - m.b + 5, stroke: "var(--border)" }, svg);
+    el("text", { x: X(v), y: H - m.b + 19, "text-anchor": "middle" }, svg).textContent = v;
+  });
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--border)" }, svg);
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, svg).textContent = "Cycle";
+  const midY = (m.t + H - m.b) / 2;
+  el("text", { x: 14, y: midY, "text-anchor": "middle", transform: `rotate(-90 14 ${midY})` }, svg).textContent = "Fluorescence";
+
+  const path = pts => pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+  const raw = w => state.cycles.map((c, i) => [c, w.values[i]]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  const sel = state.wells[state.selected], f = sel.fit;
+  const isSibling = w => state.hasSheet && w !== sel && w.type === sel.type && w.sample === sel.sample;
+  state.wells.forEach(w => { if (w !== sel && !isSibling(w))
+    el("path", { d: path(raw(w)), fill: "none", stroke: "var(--curve)", "stroke-width": 1.5, "stroke-linejoin": "round" }, svg); });
+  const siblings = state.wells.filter(isSibling);
+  siblings.forEach(w => el("path", { d: path(raw(w)), fill: "none", stroke: "var(--series-1)", "stroke-opacity": 0.5, "stroke-width": 1.5, "stroke-linejoin": "round" }, svg));
+
+  const limit = state.summary.cy0Limit;
+  if (Number.isFinite(limit) && limit >= xmin && limit <= xmax) {
+    el("line", { x1: X(limit), x2: X(limit), y1: m.t, y2: H - m.b, stroke: "var(--text-2)", "stroke-width": 1.5, "stroke-dasharray": "2 4" }, svg);
+    const right = X(limit) > W - 190;
+    el("text", { x: X(limit) + (right ? -6 : 6), y: m.t - 7, "text-anchor": right ? "end" : "start", style: "fill:var(--text);font-size:12.5px" }, svg).textContent = "Latest trusted Cy0 " + limit.toFixed(2);
+  }
+
+  const clip = el("clipPath", { id: "plot" }, svg);
+  el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, clip);
+  if (Number.isFinite(f.fmax)) {
+    const fitPts = [];
+    for (let i = 0; i <= 300; i++) { const xv = xmin + (xmax - xmin) * i / 300; fitPts.push([xv, richards(xv, f.fb, f.fmax, f.b, f.c, f.d)]); }
+    el("path", { d: path(fitPts), fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "clip-path": "url(#plot)" }, svg);
+  } else el("path", { d: path(raw(sel)), fill: "none", stroke: "var(--series-1)", "stroke-width": 2 }, svg);
+  raw(sel).forEach(p => el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 1 }, svg));
+  if (Number.isFinite(f.cy0)) {
+    const base = state.baseline === "fb" ? f.fb : 0;
+    const topY = Math.min(f.fb + f.fmax, ymax), topX = f.xi + (topY - f.yi) / f.slope;
+    el("line", { x1: X(f.cy0), y1: Y(base), x2: X(topX), y2: Y(topY), stroke: "var(--series-2)", "stroke-width": 2, "stroke-dasharray": "6 4", "clip-path": "url(#plot)" }, svg);
+    if (f.cy0 >= xmin && f.cy0 <= xmax) {
+      el("circle", { cx: X(f.cy0), cy: Y(base), r: 5, fill: "var(--series-2)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+      const left = X(f.cy0) > m.l + 110;
+      el("text", { x: X(f.cy0) + (left ? -10 : 10), y: Y(base) - 10, "text-anchor": left ? "end" : "start", style: "fill:var(--text);font-weight:600;font-size:13px;" + HALO }, svg).textContent = "Cy0 = " + f.cy0.toFixed(2);
+    }
+  }
+  el("circle", { class: "hoverdot", r: 5, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden" }, svg);
+
+  $("charttitle").textContent = "Amplification curves – " + sel.name + (state.hasSheet && sel.sample !== sel.name ? " (" + sel.sample + ")" : "") + " selected";
+  $("legend").innerHTML =
+    `<span>${swatch("var(--series-1)")}${escapeHtml(sel.name)}: measured points${Number.isFinite(f.fmax) ? " and Richards fit" : ""}</span>` +
+    (Number.isFinite(f.cy0) ? `<span>${swatch("var(--series-2)", "6 4")}Tangent at inflection</span>` : "") +
+    (siblings.length ? `<span>${swatch("var(--series-1)").replace("<line", '<line stroke-opacity="0.5"')}Other replicates of ${escapeHtml(sel.sample)}</span>` : "") +
+    (state.wells.length > 1 + siblings.length ? `<span>${swatch("var(--curve)")}Other wells</span>` : "") +
+    (Number.isFinite(limit) ? `<span>${swatch("var(--text-2)", "2 4")}Latest trusted Cy0</span>` : "");
+}
+
+function renderStandard() {
+  if (!state.hasSheet) return;
+  const svg = $("std"); svg.textContent = "";
+  const sum = state.summary, curve = sum.curve, limit = sum.cy0Limit;
+  const tile = (label, value, hero) => `<div class="tile${hero ? " hero" : ""}"><div class="k">${label}</div><div class="v">${value}</div></div>`;
+  $("tiles").innerHTML = tile("Latest trusted Cy0", fmt(limit, 2), true) +
+    (curve ? tile("Efficiency", (100 * curve.efficiency).toFixed(1) + " %") + tile("Slope", curve.slope.toFixed(3)) +
+      tile("R²", curve.r2.toFixed(4)) + tile("Trusted range", fmtQty(curve.lowestConcentration) + " – " + fmtQty(curve.highestConcentration)) : "");
+  const std = state.wells.filter(w => w.type === "standard" && w.fit.status === "ok" && Number.isFinite(w.fit.cy0));
+  const levelTrusted = new Map(sum.samples.filter(s => s.type === "standard").map(s => [s.concentration, s.inCurve]));
+  $("stdnote").textContent = (Number.isFinite(limit) ? "Limit set by: " + sum.limitReason + ". Samples with a later mean Cy0 are flagged. " : "No trusted limit: it needs standards or an amplified NTC. ") +
+    (curve ? "" : "No standard curve: it needs at least two dilution levels whose replicates all amplify and agree.");
+  $("stdwrap").hidden = $("stdlegend").hidden = std.length === 0;
+  if (!std.length) { scales.std = null; return; }
+
+  const W = 960, H = 330, m = { l: 62, r: 22, t: 16, b: 46 };
+  const lx = std.map(w => Math.log10(w.concentration)), ys = std.map(w => w.fit.cy0);
+  let xmin = Math.min(...lx), xmax = Math.max(...lx); if (xmin === xmax) { xmin -= 0.5; xmax += 0.5; }
+  const xpad = (xmax - xmin) * 0.06; xmin -= xpad; xmax += xpad;
+  let ymin = Math.min(...ys), ymax = Math.max(...ys); const ypad = (ymax - ymin) * 0.1 || 1; ymin -= ypad; ymax += ypad;
+  const X = v => m.l + (v - xmin) / (xmax - xmin) * (W - m.l - m.r);
+  const Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  niceTicks(ymin, ymax, 5).forEach(v => {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: "var(--grid)" }, svg);
+    el("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = v;
+  });
+  const levels = [...new Set(std.map(w => w.concentration))].sort((a, b) => b - a);
+  const ticks = levels.length <= 9 ? levels : niceTicks(Math.ceil(xmin), Math.floor(xmax), 6).map(v => Math.pow(10, v));
+  ticks.forEach(c => {
+    el("line", { x1: X(Math.log10(c)), x2: X(Math.log10(c)), y1: H - m.b, y2: H - m.b + 5, stroke: "var(--border)" }, svg);
+    el("text", { x: X(Math.log10(c)), y: H - m.b + 19, "text-anchor": "middle" }, svg).textContent = fmtQty(c);
+  });
+  el("line", { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, stroke: "var(--border)" }, svg);
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, svg).textContent = "Concentration (log scale)";
+  const midY = (m.t + H - m.b) / 2;
+  el("text", { x: 14, y: midY, "text-anchor": "middle", transform: `rotate(-90 14 ${midY})` }, svg).textContent = "Cy0";
+
+  if (Number.isFinite(limit) && limit >= ymin && limit <= ymax) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(limit), y2: Y(limit), stroke: "var(--text-2)", "stroke-width": 1.5, "stroke-dasharray": "2 4" }, svg);
+    el("text", { x: W - m.r - 8, y: Y(limit) - 7, "text-anchor": "end", style: "fill:var(--text);font-size:12.5px;" + HALO }, svg).textContent = "Latest trusted Cy0 " + limit.toFixed(2);
+  }
+  if (curve) {
+    const a = Math.log10(curve.highestConcentration), b = Math.log10(curve.lowestConcentration);
+    el("line", { x1: X(a), y1: Y(curve.intercept + curve.slope * a), x2: X(b), y2: Y(curve.intercept + curve.slope * b), stroke: "var(--series-1)", "stroke-width": 2 }, svg);
+  }
+  const points = [], seen = { used: false, outlier: false, untrusted: false };
+  std.forEach(w => {
+    const sx = X(Math.log10(w.concentration)), sy = Y(w.fit.cy0), wi = state.wells.indexOf(w);
+    const trusted = levelTrusted.get(w.concentration);
+    let kind;
+    if (w.used === "outlier") {
+      kind = "outlier";
+      el("path", { d: `M${sx - 5} ${sy - 5}L${sx + 5} ${sy + 5}M${sx - 5} ${sy + 5}L${sx + 5} ${sy - 5}`, stroke: "var(--series-2)", "stroke-width": 2.5, "stroke-linecap": "round" }, svg);
+    } else if (!trusted) {
+      kind = "untrusted";
+      el("circle", { cx: sx, cy: sy, r: 4.5, fill: "var(--surface)", stroke: "var(--text-2)", "stroke-width": 1.5 }, svg);
+    } else {
+      kind = "used";
+      el("circle", { cx: sx, cy: sy, r: 5, fill: "var(--series-1)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+    }
+    seen[kind] = true;
+    const label = { used: "in curve", outlier: "outlier, removed", untrusted: "outside trusted range" }[kind];
+    points.push({ sx, sy, wi, html: `<b>${escapeHtml(w.name)}</b> · ${fmtQty(w.concentration)} · Cy0 ${w.fit.cy0.toFixed(2)} · ${label}` });
+  });
+  el("circle", { class: "hoverdot", r: 8, fill: "none", stroke: "var(--text)", "stroke-width": 1.5, visibility: "hidden" }, svg);
+  scales.std = { W, H, points };
+  const mark = inner => `<svg viewBox="0 0 14 14" style="width:14px;height:14px">${inner}</svg>`;
+  $("stdlegend").innerHTML =
+    (seen.used ? `<span>${mark('<circle cx="7" cy="7" r="5" fill="var(--series-1)"/>')}Standard well in the curve</span>` : "") +
+    (curve ? `<span>${swatch("var(--series-1)")}Regression over the trusted range</span>` : "") +
+    (seen.outlier ? `<span>${mark('<path d="M3 3L11 11M3 11L11 3" stroke="var(--series-2)" stroke-width="2.5" stroke-linecap="round"/>')}Outlier replicate, removed</span>` : "") +
+    (seen.untrusted ? `<span>${mark('<circle cx="7" cy="7" r="4.5" fill="none" stroke="var(--text-2)" stroke-width="1.5"/>')}Level outside the trusted range</span>` : "");
+}
+
+function renderTables() {
+  document.querySelectorAll(".sheetcol").forEach(n => { n.hidden = !state.hasSheet; });
+  const usedText = { yes: "yes", outlier: "⚠ outlier, removed", failed: "–" };
+  $("rows").innerHTML = state.wells.map((w, i) => {
+    const g = w.fit, flag = g.status !== "ok";
+    return `<tr tabindex="0" data-i="${i}" class="${i === state.selected ? "sel" : ""}"><td>${escapeHtml(w.name)}</td>` +
+      (state.hasSheet ? `<td class="l">${escapeHtml(w.sample)}</td>` : "") + `<td>${fmt(g.cy0, 2)}</td>` +
+      (state.hasSheet ? `<td class="l ${w.used === "outlier" ? "flag" : ""}">${usedText[w.used]}</td>` : "") +
+      `<td class="l ${flag ? "flag" : ""}">${flag ? "⚠ " : ""}${g.status}</td><td>${fmt(g.r2, 5)}</td>` +
+      (g.status === "no amplification" ? "<td>–</td><td>–</td><td>–</td></tr>" : `<td>${fmtBig(g.fmax)}</td><td>${fmt(g.xi, 2)}</td><td>${fmtBig(g.slope)}</td></tr>`);
+  }).join("");
+  if (!state.hasSheet) return;
+  const sel = state.wells[state.selected];
+  $("samplerows").innerHTML = state.summary.samples.map(s => {
+    const first = state.wells.findIndex(w => w.name === s.wells[0]);
+    const flag = s.flag !== "ok" ? s.flag + (s.dropped ? " (" + s.dropped.replace(/;/g, ", ") + ")" : "") : "ok";
+    const isSel = s.wells.includes(sel.name);
+    return `<tr tabindex="0" data-i="${first}" class="${isSel ? "sel" : ""}"><td>${escapeHtml(s.sample)}</td><td class="l">${s.type}</td>` +
+      `<td>${s.nUsed} of ${s.nTotal}</td><td>${fmt(s.meanCy0, 2)}</td><td>${fmt(s.sdCy0, 2)}</td><td>${fmtQty(s.quantity)}</td>` +
+      `<td class="l ${flag !== "ok" ? "flag" : ""}">${flag !== "ok" ? "⚠ " : ""}${escapeHtml(flag)}</td></tr>`;
+  }).join("");
+}
+
+function nearest(svg, scale, evt) {
+  const box = svg.getBoundingClientRect();
+  const px = (evt.clientX - box.left) / box.width * scale.W, py = (evt.clientY - box.top) / box.height * scale.H;
+  let best = null;
+  for (const p of scale.points) { const d = (p.sx - px) * (p.sx - px) + (p.sy - py) * (p.sy - py); if (!best || d < best.d) best = { d, p }; }
+  return best && best.d < 40 * 40 ? { p: best.p, box } : null;
+}
+function wireHover(svgId, tipId, key) {
+  const svg = $(svgId), tip = $(tipId);
+  const hide = () => { tip.style.display = "none"; const d = svg.querySelector(".hoverdot"); if (d) d.setAttribute("visibility", "hidden"); svg.style.cursor = ""; };
+  svg.addEventListener("mousemove", evt => {
+    const hit = scales[key] && nearest(svg, scales[key], evt);
+    if (!hit) { hide(); return; }
+    const dot = svg.querySelector(".hoverdot");
+    dot.setAttribute("cx", hit.p.sx); dot.setAttribute("cy", hit.p.sy); dot.setAttribute("visibility", "visible");
+    svg.style.cursor = "pointer";
+    tip.innerHTML = hit.p.html; tip.style.display = "block";
+    const left = hit.p.sx / scales[key].W * hit.box.width, top = hit.p.sy / scales[key].H * hit.box.height;
+    tip.style.left = Math.max(0, Math.min(left + 12, hit.box.width - tip.offsetWidth - 4)) + "px";
+    tip.style.top = Math.max(top - 36, 0) + "px";
+  });
+  svg.addEventListener("mouseleave", hide);
+  svg.addEventListener("click", evt => { const hit = scales[key] && nearest(svg, scales[key], evt); if (hit) { state.selected = hit.p.wi; render(); } });
+}
+wireHover("chart", "tip", "chart");
+wireHover("std", "stdtip", "std");
+
+for (const id of ["rows", "samplerows"]) {
+  $(id).addEventListener("click", evt => { const tr = evt.target.closest("tr"); if (tr) { state.selected = +tr.dataset.i; render(); } });
+  $(id).addEventListener("keydown", evt => {
+    const tr = evt.target.closest("tr"); if (!tr || (evt.key !== "Enter" && evt.key !== " ")) return;
+    evt.preventDefault(); const i = tr.dataset.i; state.selected = +i; render();
+    const again = $(id).querySelector(`tr[data-i="${i}"]`); if (again) again.focus();
+  });
+}
+
+$("example").addEventListener("click", () => { $("input").value = EXAMPLE_RUN; $("sheet").value = EXAMPLE_SHEET; analyze(); });
+$("run").addEventListener("click", analyze);
+$("baseline").addEventListener("change", () => { if (state.wells.length) analyze(); });
+$("tol").addEventListener("change", () => { if (state.wells.length) analyze(); });
+function wireFile(inputId, targetId) {
+  $(inputId).addEventListener("change", evt => {
+    const file = evt.target.files[0]; if (!file) return;
+    file.text().then(t => { $(targetId).value = t; if ($("input").value.trim()) analyze(); });
+    evt.target.value = "";
+  });
+}
+wireFile("file", "input"); wireFile("sheetfile", "sheet");
+
+const csvCell = v => { if (typeof v === "number") return Number.isFinite(v) ? String(+v.toPrecision(6)) : "nan"; const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function save(name, head, rows) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([[head.join(",")].concat(rows.map(r => r.map(csvCell).join(","))).join("\n") + "\n"], { type: "text/csv" }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+$("download").addEventListener("click", () => {
+  const extra = state.hasSheet ? ["sample", "type", "concentration", "used"] : [];
+  const cols = ["cy0", "status", "r2", "fb", "fmax", "b", "c", "d", "xi", "yi", "slope"];
+  save("cy0_wells.csv", ["well"].concat(extra, ["cy0", "status", "r2", "fb", "fmax", "b", "c", "d", "x_inflection", "y_inflection", "slope"]),
+    state.wells.map(w => [w.name].concat(extra.map(k => w[k]), cols.map(k => w.fit[k] === undefined ? NaN : w.fit[k]))));
+});
+$("downloadSamples").addEventListener("click", () => {
+  save("cy0_samples.csv", ["sample", "type", "concentration", "n_total", "n_amplified", "n_used", "dropped", "mean_cy0", "sd_cy0", "quantity", "flag"],
+    state.summary.samples.map(s => [s.sample, s.type, s.concentration, s.nTotal, s.nAmplified, s.nUsed, s.dropped, s.meanCy0, s.sdCy0, s.quantity, s.flag]));
+});
+</script>
+</body>
+</html>
